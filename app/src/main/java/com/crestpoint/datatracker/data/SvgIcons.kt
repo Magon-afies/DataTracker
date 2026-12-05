@@ -11,4 +11,5 @@ object SvgIcons {
     @DrawableRes val insights: Int = R.drawable.ic_svg_insights
     @DrawableRes val snapshot: Int = R.drawable.ic_svg_snapshot
     @DrawableRes val alertPace: Int = R.drawable.ic_svg_alert_pace
+    @DrawableRes val historyLog: Int = R.drawable.ic_svg_history_log
 }
