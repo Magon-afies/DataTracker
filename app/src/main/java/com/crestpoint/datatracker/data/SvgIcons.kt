@@ -1,0 +1,11 @@
+package com.crestpoint.datatracker.data
+
+import androidx.annotation.DrawableRes
+import com.crestpoint.datatracker.R
+
+object SvgIcons {
+    @DrawableRes val depletion: Int = R.drawable.ic_svg_depletion
+    @DrawableRes val syncQueue: Int = R.drawable.ic_svg_sync_queue
+    @DrawableRes val backup: Int = R.drawable.ic_svg_backup
+    @DrawableRes val restore: Int = R.drawable.ic_svg_restore
+}
