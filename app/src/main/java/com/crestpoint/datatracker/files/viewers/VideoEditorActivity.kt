@@ -296,6 +296,7 @@ class VideoEditorActivity : AppCompatActivity() {
     private var cropEditing = false
     private var cropRect = floatArrayOf(0.08f, 0.08f, 0.92f, 0.92f)
     private lateinit var cropOverlay: CropOverlayView
+    private lateinit var textOverlay: TextOverlayStageView
 
     private lateinit var player: ExoPlayer
     private lateinit var stage: VideoStage
@@ -522,6 +523,8 @@ class VideoEditorActivity : AppCompatActivity() {
         cropOverlay.visibility = View.GONE
         cropOverlay.videoDims = { stage.videoW to stage.videoH }
         host.addView(cropOverlay, FrameLayout.LayoutParams(-1, -1))
+        textOverlay = TextOverlayStageView(this)
+        host.addView(textOverlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(host, LinearLayout.LayoutParams(-1, (dm.heightPixels * 0.33f).toInt()))
 
         val tr = LinearLayout(this)
@@ -575,7 +578,8 @@ class VideoEditorActivity : AppCompatActivity() {
         R.drawable.ic_fx_rotate to "Rotate", R.drawable.ic_fx_crop to "Crop", R.drawable.ic_fx_palette to "Filters",
         R.drawable.ic_fx_tune to "Adjust", R.drawable.ic_fx_speed to "Speed", R.drawable.ic_fx_volume to "Volume",
         R.drawable.ic_fx_audiotrack to "Music", R.drawable.ic_fx_text to "Text", R.drawable.ic_fx_hd to "Quality",
-        R.drawable.ic_fx_image to "Frame", R.drawable.ic_fx_refresh to "Reset"
+        R.drawable.ic_fx_image to "Frame", R.drawable.ic_svg_video_preset to "Presets",
+        R.drawable.ic_fx_refresh to "Reset"
     )
 
     private fun buildToolStrip() {
@@ -606,6 +610,18 @@ class VideoEditorActivity : AppCompatActivity() {
         }
     }
 
+    
+    private fun syncLiveTextOverlay() {
+        if (!::textOverlay.isInitialized) return
+        textOverlay.updateText(
+            text = text,
+            posIndex = textPos,
+            sizePct = textPct,
+            color = textColor,
+            showPillBackground = true
+        )
+    }
+
     private fun showTool(id: Int) {
         if (id != 4 && cropEditing) cancelFreeCrop(false)
         activeTool = id
@@ -625,7 +641,8 @@ class VideoEditorActivity : AppCompatActivity() {
             10 -> toolText()
             11 -> toolQuality()
             12 -> toolFrame()
-            13 -> toolReset()
+            13 -> toolPresets()
+            14 -> toolReset()
         }
     }
 
@@ -821,6 +838,15 @@ class VideoEditorActivity : AppCompatActivity() {
         et.setHintTextColor(0x88FFFFFF.toInt())
         et.setSingleLine(true)
         panel.addView(et)
+        chipRow(OfflineVideoSuiteHelper.quickCaptions.map { cap ->
+            opt(cap, text == cap) {
+                et.setText(cap)
+                text = cap
+                syncLiveTextOverlay()
+                applyPreview()
+                showTool(10)
+            }
+        })
         chipRow(listOf(
             opt("Top", textPos == 0) { textPos = 0; applyText(et); showTool(10) },
             opt("Middle", textPos == 1) { textPos = 1; applyText(et); showTool(10) },
@@ -832,11 +858,11 @@ class VideoEditorActivity : AppCompatActivity() {
         })
         chipRow(listOf(
             opt("Apply text", true) { applyText(et); UiKit.toast(this, "Text applied") },
-            opt("Remove text", false) { text = ""; applyPreview(); showTool(10) }
+            opt("Remove text", false) { text = ""; syncLiveTextOverlay(); applyPreview(); showTool(10) }
         ))
     }
 
-    private fun applyText(et: EditText) { text = et.text.toString(); applyPreview() }
+    private fun applyText(et: EditText) { text = et.text.toString(); syncLiveTextOverlay(); applyPreview() }
 
     private fun toolQuality() {
         hint("Smaller size for sharing (WhatsApp) or keep the original quality.")
@@ -844,6 +870,15 @@ class VideoEditorActivity : AppCompatActivity() {
         chipRow(listOf(0 to "Original (${h}p)", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p").map { (v, n) ->
             opt(n, resH == v) { resH = v; showTool(11) }
         })
+        val estBytes = OfflineVideoSuiteHelper.estimateExportBytes(
+            durationMs = totalMs(),
+            sourceWidth = current.w,
+            sourceHeight = current.h,
+            targetHeight = resH,
+            speed = speed,
+            audioOnly = audioMode == 2
+        )
+        panel.addView(UiKit.text(this, OfflineVideoSuiteHelper.formatEstimateLabel(estBytes), 12f, R.color.brand_cyan))
     }
 
     private fun toolFrame() {
@@ -882,6 +917,7 @@ class VideoEditorActivity : AppCompatActivity() {
         cropEditing = false; cropOverlay.visibility = View.GONE
         brightness = 0f; contrast = 0f; saturation = 0f; speed = 1f; volume = 1f; audioMode = 0; resH = 0
         musicUri = null; musicName = ""; text = ""
+        syncLiveTextOverlay()
         loadClip(); loadThumbs(c); showTool(0)
     }
 
@@ -916,6 +952,64 @@ class VideoEditorActivity : AppCompatActivity() {
             seqs.add(EditedMediaItemSequence(listOf(EditedMediaItem.Builder(mi).build()), true))
         }
         MediaEditor.run(this, Composition.Builder(seqs).build(), out)
+    }
+
+
+    private fun applySavedPreset(p: SavedVideoPreset) {
+        filter = p.filter
+        brightness = p.brightness
+        contrast = p.contrast
+        saturation = p.saturation
+        speed = p.speed
+        volume = p.volume
+        resH = p.resH
+        player.setPlaybackSpeed(speed)
+        player.volume = min(volume, 1f)
+        VideoEditPresets.saveLastUsed(this, p)
+        refreshTotals()
+        applyPreview()
+        showTool(13)
+        UiKit.toast(this, "Applied preset: ${p.name}")
+    }
+
+    private fun toolPresets() {
+        hint("One-tap offline presets for grading, speed, volume, and resolution. Saved locally on your device.")
+        val all = OfflineVideoSuiteHelper.allPresets(this)
+        chipRow(all.map { p ->
+            opt(p.name, false) { applySavedPreset(p) }
+        })
+        val lastUsed = VideoEditPresets.getLastUsed(this)
+        val actions = ArrayList<Triple<String, Boolean, () -> Unit>>()
+        if (lastUsed != null) {
+            actions.add(opt("Last: ${lastUsed.name}", false) { applySavedPreset(lastUsed) })
+        }
+        actions.add(opt("＋ Save current preset", true) {
+            val count = VideoEditPresets.getCustomPresets(this).size + 1
+            val custom = SavedVideoPreset(
+                name = "My Preset #$count",
+                filter = filter,
+                brightness = brightness,
+                contrast = contrast,
+                saturation = saturation,
+                speed = speed,
+                volume = volume,
+                resH = resH
+            )
+            VideoEditPresets.saveCustomPreset(this, custom)
+            VideoEditPresets.saveLastUsed(this, custom)
+            showTool(13)
+            UiKit.toast(this, "Saved ${custom.name} locally")
+        })
+        chipRow(actions)
+        val estBytes = OfflineVideoSuiteHelper.estimateExportBytes(
+            durationMs = totalMs(),
+            sourceWidth = current.w,
+            sourceHeight = current.h,
+            targetHeight = resH,
+            speed = speed,
+            audioOnly = audioMode == 2
+        )
+        panel.addView(UiKit.text(this, OfflineVideoSuiteHelper.formatEstimateLabel(estBytes), 12f, R.color.brand_cyan))
     }
 
     private fun confirmExit() {
