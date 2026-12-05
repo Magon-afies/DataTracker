@@ -332,7 +332,7 @@ class VideoEditorActivity : AppCompatActivity() {
                     if (i >= 0 && q.moveToFirst()) q.getString(i) else null
                 }
             } catch (_: Exception) { null } ?: "music"
-            if (activeTool == 9) showTool(12)
+            if (activeTool == 9) showTool(10)
             UiKit.toast(this, "Music added. It is mixed in when you export.")
         }
     }
@@ -819,7 +819,7 @@ class VideoEditorActivity : AppCompatActivity() {
     private fun toolSpeed() {
         hint("Slow motion or fast forward. Sound keeps its normal pitch.")
         chipRow(listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f).map { s ->
-            opt(if (s == 1f) "Normal" else "${s}×", speed == s) { speed = s; player.setPlaybackSpeed(s); refreshTotals(); showTool(12) }
+            opt(if (s == 1f) "Normal" else "${s}×", speed == s) { speed = s; player.setPlaybackSpeed(s); refreshTotals(); showTool(8) }
         })
         panel.addView(UiKit.text(this, "Final length: ${fmt(totalMs())}", 13f, R.color.brand_cyan))
     }
@@ -828,10 +828,10 @@ class VideoEditorActivity : AppCompatActivity() {
         hint("Make the video louder (up to 200%), quieter, or remove the sound. The preview plays up to 100%.")
         slider("Volume", 0f, 2f, volume, { "${(it * 100).toInt()}%" }) { volume = it; player.volume = min(it, 1f) }
         chipRow(listOf(
-            opt("Keep sound", audioMode == 0) { audioMode = 0; showTool(12) },
-            opt("Mute", audioMode == 1) { audioMode = 1; showTool(12) },
-            opt("Audio only (M4A)", audioMode == 2) { audioMode = 2; showTool(12) },
-            opt("100%", false) { volume = 1f; player.volume = 1f; showTool(12) }
+            opt("Keep sound", audioMode == 0) { audioMode = 0; showTool(9) },
+            opt("Mute", audioMode == 1) { audioMode = 1; showTool(9) },
+            opt("Audio only (M4A)", audioMode == 2) { audioMode = 2; showTool(9) },
+            opt("100%", false) { volume = 1f; player.volume = 1f; showTool(9) }
         ))
     }
 
@@ -839,7 +839,7 @@ class VideoEditorActivity : AppCompatActivity() {
         hint("Add background music from your phone. It plays under your video and repeats until the video ends.")
         chipRow(listOf(
             opt("＋ Choose music", true) { musicPicker.launch(arrayOf("audio/*")) },
-            opt("Remove music", false) { musicUri = null; musicName = ""; showTool(12) }
+            opt("Remove music", false) { musicUri = null; musicName = ""; showTool(10) }
         ))
         panel.addView(UiKit.text(this, if (musicUri == null) "No music added" else "🎵 $musicName", 13f, R.color.brand_cyan))
         panel.addView(UiKit.text(this, "Tip: choose Volume → Mute to replace the original sound with the music.", 11f, R.color.on_surface_muted)
@@ -861,21 +861,21 @@ class VideoEditorActivity : AppCompatActivity() {
                 text = cap
                 syncLiveTextOverlay()
                 applyPreview()
-                showTool(12)
+                showTool(11)
             }
         })
         chipRow(listOf(
-            opt("Top", textPos == 0) { textPos = 0; applyText(et); showTool(12) },
-            opt("Middle", textPos == 1) { textPos = 1; applyText(et); showTool(12) },
-            opt("Bottom", textPos == 2) { textPos = 2; applyText(et); showTool(12) }
+            opt("Top", textPos == 0) { textPos = 0; applyText(et); showTool(11) },
+            opt("Middle", textPos == 1) { textPos = 1; applyText(et); showTool(11) },
+            opt("Bottom", textPos == 2) { textPos = 2; applyText(et); showTool(11) }
         ))
-        chipRow(listOf(4, 7, 11, 15).zip(listOf("Small", "Medium", "Large", "Huge")).map { (v, n) -> opt(n, textPct == v) { textPct = v; applyText(et); showTool(12) } })
+        chipRow(listOf(4, 7, 11, 15).zip(listOf("Small", "Medium", "Large", "Huge")).map { (v, n) -> opt(n, textPct == v) { textPct = v; applyText(et); showTool(11) } })
         chipRow(listOf("White" to Color.WHITE, "Yellow" to 0xFFFFE066.toInt(), "Red" to 0xFFFF5A5F.toInt(), "Cyan" to 0xFF26C6DA.toInt(), "Black" to Color.BLACK).map { (n, c) ->
-            opt(n, textColor == c) { textColor = c; applyText(et); showTool(12) }
+            opt(n, textColor == c) { textColor = c; applyText(et); showTool(11) }
         })
         chipRow(listOf(
             opt("Apply text", true) { applyText(et); UiKit.toast(this, "Text applied") },
-            opt("Remove text", false) { text = ""; syncLiveTextOverlay(); applyPreview(); showTool(12) }
+            opt("Remove text", false) { text = ""; syncLiveTextOverlay(); applyPreview(); showTool(11) }
         ))
     }
 
@@ -985,7 +985,7 @@ class VideoEditorActivity : AppCompatActivity() {
         VideoEditPresets.saveLastUsed(this, p)
         refreshTotals()
         applyPreview()
-        showTool(13)
+        showTool(14)
         UiKit.toast(this, "Applied preset: ${p.name}")
     }
 
@@ -1014,7 +1014,7 @@ class VideoEditorActivity : AppCompatActivity() {
             )
             VideoEditPresets.saveCustomPreset(this, custom)
             VideoEditPresets.saveLastUsed(this, custom)
-            showTool(13)
+            showTool(14)
             UiKit.toast(this, "Saved ${custom.name} locally")
         })
         chipRow(actions)
