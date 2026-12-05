@@ -280,6 +280,7 @@ class VideoEditorActivity : AppCompatActivity() {
     private var flipV = false
     private var cropMode = 0
     private var filter = 0
+    private var clarityProfile = 0
     private var brightness = 0f
     private var contrast = 0f
     private var saturation = 0f
@@ -331,7 +332,7 @@ class VideoEditorActivity : AppCompatActivity() {
                     if (i >= 0 && q.moveToFirst()) q.getString(i) else null
                 }
             } catch (_: Exception) { null } ?: "music"
-            if (activeTool == 9) showTool(9)
+            if (activeTool == 9) showTool(12)
             UiKit.toast(this, "Music added. It is mixed in when you export.")
         }
     }
@@ -469,6 +470,7 @@ class VideoEditorActivity : AppCompatActivity() {
         if (brightness != 0f) l.add(Brightness(brightness))
         if (contrast != 0f) l.add(Contrast(contrast))
         if (saturation != 0f) l.add(HslAdjustment.Builder().adjustSaturation(saturation).build())
+        l.addAll(VideoSharpenEnhancer.effectsFor(clarityProfile))
         if (text.isNotBlank()) {
             val span = SpannableString(text)
             val px = (c.h * textPct / 100f).toInt().coerceAtLeast(12)
@@ -576,7 +578,7 @@ class VideoEditorActivity : AppCompatActivity() {
     private val tools = listOf(
         R.drawable.ic_fx_trim to "Trim", R.drawable.ic_fx_cut to "Split", R.drawable.ic_fx_clips to "Clips",
         R.drawable.ic_fx_rotate to "Rotate", R.drawable.ic_fx_crop to "Crop", R.drawable.ic_fx_palette to "Filters",
-        R.drawable.ic_fx_tune to "Adjust", R.drawable.ic_fx_speed to "Speed", R.drawable.ic_fx_volume to "Volume",
+        R.drawable.ic_fx_tune to "Adjust", R.drawable.ic_svg_sharpen to "Enhance", R.drawable.ic_fx_speed to "Speed", R.drawable.ic_fx_volume to "Volume",
         R.drawable.ic_fx_audiotrack to "Music", R.drawable.ic_fx_text to "Text", R.drawable.ic_fx_hd to "Quality",
         R.drawable.ic_fx_image to "Frame", R.drawable.ic_svg_video_preset to "Presets",
         R.drawable.ic_fx_refresh to "Reset"
@@ -635,14 +637,15 @@ class VideoEditorActivity : AppCompatActivity() {
             4 -> toolCrop()
             5 -> toolFilters()
             6 -> toolAdjust()
-            7 -> toolSpeed()
-            8 -> toolVolume()
-            9 -> toolMusic()
-            10 -> toolText()
-            11 -> toolQuality()
-            12 -> toolFrame()
-            13 -> toolPresets()
-            14 -> toolReset()
+            7 -> toolEnhance()
+            8 -> toolSpeed()
+            9 -> toolVolume()
+            10 -> toolMusic()
+            11 -> toolText()
+            12 -> toolQuality()
+            13 -> toolFrame()
+            14 -> toolPresets()
+            15 -> toolReset()
         }
     }
 
@@ -799,10 +802,24 @@ class VideoEditorActivity : AppCompatActivity() {
         slider("Saturation", -100f, 100f, saturation, { "%+d".format(it.toInt()) }) { saturation = it }
     }
 
+
+    private fun toolEnhance() {
+        hint("Offline clarity & smoothness tuning for live preview and export. Heavy lens blur or frame interpolation cannot be reconstructed purely on-device.")
+        chipRow(VideoSharpenEnhancer.profiles.map { prof ->
+            opt(prof.label, clarityProfile == prof.id) {
+                clarityProfile = prof.id
+                applyPreview()
+                showTool(7)
+            }
+        })
+        val currentProf = VideoSharpenEnhancer.profileById(clarityProfile)
+        panel.addView(UiKit.text(this, currentProf.note, 12f, R.color.brand_cyan))
+    }
+
     private fun toolSpeed() {
         hint("Slow motion or fast forward. Sound keeps its normal pitch.")
         chipRow(listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f).map { s ->
-            opt(if (s == 1f) "Normal" else "${s}×", speed == s) { speed = s; player.setPlaybackSpeed(s); refreshTotals(); showTool(7) }
+            opt(if (s == 1f) "Normal" else "${s}×", speed == s) { speed = s; player.setPlaybackSpeed(s); refreshTotals(); showTool(12) }
         })
         panel.addView(UiKit.text(this, "Final length: ${fmt(totalMs())}", 13f, R.color.brand_cyan))
     }
@@ -811,10 +828,10 @@ class VideoEditorActivity : AppCompatActivity() {
         hint("Make the video louder (up to 200%), quieter, or remove the sound. The preview plays up to 100%.")
         slider("Volume", 0f, 2f, volume, { "${(it * 100).toInt()}%" }) { volume = it; player.volume = min(it, 1f) }
         chipRow(listOf(
-            opt("Keep sound", audioMode == 0) { audioMode = 0; showTool(8) },
-            opt("Mute", audioMode == 1) { audioMode = 1; showTool(8) },
-            opt("Audio only (M4A)", audioMode == 2) { audioMode = 2; showTool(8) },
-            opt("100%", false) { volume = 1f; player.volume = 1f; showTool(8) }
+            opt("Keep sound", audioMode == 0) { audioMode = 0; showTool(12) },
+            opt("Mute", audioMode == 1) { audioMode = 1; showTool(12) },
+            opt("Audio only (M4A)", audioMode == 2) { audioMode = 2; showTool(12) },
+            opt("100%", false) { volume = 1f; player.volume = 1f; showTool(12) }
         ))
     }
 
@@ -822,7 +839,7 @@ class VideoEditorActivity : AppCompatActivity() {
         hint("Add background music from your phone. It plays under your video and repeats until the video ends.")
         chipRow(listOf(
             opt("＋ Choose music", true) { musicPicker.launch(arrayOf("audio/*")) },
-            opt("Remove music", false) { musicUri = null; musicName = ""; showTool(9) }
+            opt("Remove music", false) { musicUri = null; musicName = ""; showTool(12) }
         ))
         panel.addView(UiKit.text(this, if (musicUri == null) "No music added" else "🎵 $musicName", 13f, R.color.brand_cyan))
         panel.addView(UiKit.text(this, "Tip: choose Volume → Mute to replace the original sound with the music.", 11f, R.color.on_surface_muted)
@@ -844,21 +861,21 @@ class VideoEditorActivity : AppCompatActivity() {
                 text = cap
                 syncLiveTextOverlay()
                 applyPreview()
-                showTool(10)
+                showTool(12)
             }
         })
         chipRow(listOf(
-            opt("Top", textPos == 0) { textPos = 0; applyText(et); showTool(10) },
-            opt("Middle", textPos == 1) { textPos = 1; applyText(et); showTool(10) },
-            opt("Bottom", textPos == 2) { textPos = 2; applyText(et); showTool(10) }
+            opt("Top", textPos == 0) { textPos = 0; applyText(et); showTool(12) },
+            opt("Middle", textPos == 1) { textPos = 1; applyText(et); showTool(12) },
+            opt("Bottom", textPos == 2) { textPos = 2; applyText(et); showTool(12) }
         ))
-        chipRow(listOf(4, 7, 11, 15).zip(listOf("Small", "Medium", "Large", "Huge")).map { (v, n) -> opt(n, textPct == v) { textPct = v; applyText(et); showTool(10) } })
+        chipRow(listOf(4, 7, 11, 15).zip(listOf("Small", "Medium", "Large", "Huge")).map { (v, n) -> opt(n, textPct == v) { textPct = v; applyText(et); showTool(12) } })
         chipRow(listOf("White" to Color.WHITE, "Yellow" to 0xFFFFE066.toInt(), "Red" to 0xFFFF5A5F.toInt(), "Cyan" to 0xFF26C6DA.toInt(), "Black" to Color.BLACK).map { (n, c) ->
-            opt(n, textColor == c) { textColor = c; applyText(et); showTool(10) }
+            opt(n, textColor == c) { textColor = c; applyText(et); showTool(12) }
         })
         chipRow(listOf(
             opt("Apply text", true) { applyText(et); UiKit.toast(this, "Text applied") },
-            opt("Remove text", false) { text = ""; syncLiveTextOverlay(); applyPreview(); showTool(10) }
+            opt("Remove text", false) { text = ""; syncLiveTextOverlay(); applyPreview(); showTool(12) }
         ))
     }
 
@@ -868,7 +885,7 @@ class VideoEditorActivity : AppCompatActivity() {
         hint("Smaller size for sharing (WhatsApp) or keep the original quality.")
         val h = current.h
         chipRow(listOf(0 to "Original (${h}p)", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p").map { (v, n) ->
-            opt(n, resH == v) { resH = v; showTool(11) }
+            opt(n, resH == v) { resH = v; showTool(12) }
         })
         val estBytes = OfflineVideoSuiteHelper.estimateExportBytes(
             durationMs = totalMs(),
@@ -915,7 +932,7 @@ class VideoEditorActivity : AppCompatActivity() {
         clips.clear(); clips.add(c); sel = 0
         rotation = 0; flipH = false; flipV = false; cropMode = 0; filter = 0
         cropEditing = false; cropOverlay.visibility = View.GONE
-        brightness = 0f; contrast = 0f; saturation = 0f; speed = 1f; volume = 1f; audioMode = 0; resH = 0
+        brightness = 0f; contrast = 0f; saturation = 0f; clarityProfile = 0; speed = 1f; volume = 1f; audioMode = 0; resH = 0
         musicUri = null; musicName = ""; text = ""
         syncLiveTextOverlay()
         loadClip(); loadThumbs(c); showTool(0)
